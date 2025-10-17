@@ -61,10 +61,7 @@ def preprocess_image(image: Image.Image, target_size=(224, 224)):
         # Normalize to [0, 1]
         img_array = img_array / 255.0
         
-        # Transpose to CHW format (channels, height, width)
-        img_array = np.transpose(img_array, (2, 0, 1))
-        
-        # Add batch dimension
+        # Add batch dimension first: [batch, height, width, channels]
         img_array = np.expand_dims(img_array, axis=0)
         
         return img_array
