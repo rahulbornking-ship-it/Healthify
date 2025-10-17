@@ -98,8 +98,7 @@ async def health_check():
 @app.post("/api/ml/analyze-image")
 async def analyze_medical_image(file: UploadFile = File(...)):
     """
-    Analyze medical images using ML model.
-    This is a placeholder for your pre-trained ML model.
+    Analyze medical images using ONNX ML model.
     """
     try:
         # Read the uploaded file
@@ -113,29 +112,71 @@ async def analyze_medical_image(file: UploadFile = File(...)):
         except Exception as e:
             raise HTTPException(status_code=400, detail="Invalid image file")
         
-        # TODO: Replace this with your actual ML model prediction
-        # For now, return a placeholder analysis
-        analysis = {
+        # Run ML model inference if model is loaded
+        analysis_result = {
             "document_type": "Medical Scan",
             "image_info": {
                 "width": width,
                 "height": height,
                 "format": format_type
             },
-            "findings": [
-                "Image successfully received and processed",
-                "Awaiting ML model integration for detailed analysis"
-            ],
+            "findings": [],
             "confidence": 0.0,
-            "recommendations": [
-                "Please integrate your pre-trained ML model for accurate analysis",
-                "Consult with healthcare professionals for medical interpretation"
-            ]
+            "recommendations": []
         }
         
-        logger.info(f"Analyzed image: {file.filename}, size: {width}x{height}")
+        if onnx_session is not None:
+            try:
+                # Preprocess image
+                img_array = preprocess_image(image)
+                
+                # Run inference
+                predictions = run_inference(img_array)
+                
+                # Process predictions
+                # Note: This is a generic implementation. Adjust based on your model's output format
+                max_confidence = float(np.max(predictions))
+                predicted_class = int(np.argmax(predictions))
+                
+                # Map class indices to medical conditions (adjust based on your model)
+                class_labels = {
+                    0: "Normal - No abnormalities detected",
+                    1: "Abnormality detected - Further examination recommended",
+                    2: "Potential pathology - Consult specialist",
+                    # Add more classes based on your model
+                }
+                
+                analysis_result.update({
+                    "findings": [
+                        class_labels.get(predicted_class, f"Class {predicted_class} detected"),
+                        f"Analysis complete with {max_confidence*100:.2f}% confidence"
+                    ],
+                    "confidence": max_confidence,
+                    "predicted_class": predicted_class,
+                    "recommendations": [
+                        "This is AI-assisted analysis, not a medical diagnosis",
+                        "Always consult qualified healthcare professionals",
+                        "Use this analysis as supplementary information only"
+                    ]
+                })
+                
+                logger.info(f"Analyzed image: {file.filename}, prediction: class {predicted_class}, confidence: {max_confidence:.4f}")
+                
+            except Exception as e:
+                logger.error(f"ML inference error: {str(e)}")
+                analysis_result["findings"].append("ML analysis unavailable, basic image processing completed")
+                analysis_result["recommendations"].append(f"ML Error: {str(e)}")
+        else:
+            analysis_result["findings"] = [
+                "Image successfully received and validated",
+                "ML model not available - using basic analysis"
+            ]
+            analysis_result["recommendations"] = [
+                "ML model integration pending",
+                "Consult with healthcare professionals for medical interpretation"
+            ]
         
-        return analysis
+        return analysis_result
         
     except HTTPException:
         raise
