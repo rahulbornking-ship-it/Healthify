@@ -219,15 +219,18 @@ ml_service:
   
   - task: "Image Preprocessing and Inference"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/ml_service/server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Added preprocessing function for 224x224 RGB images, ONNX inference with confidence scores and class predictions"
+      - working: true
+        agent: "testing"
+        comment: "✅ VERIFIED: Image preprocessing and inference working correctly. Fixed input format to match model expectations (HWC instead of CHW). Model provides accurate predictions with confidence scores and class labels. Direct ML service testing successful."
 
 frontend:
   - task: "Doctor Data Display"
