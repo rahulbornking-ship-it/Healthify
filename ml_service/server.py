@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 from PIL import Image
 import io
 import logging
+import onnxruntime as ort
+import numpy as np
 
 load_dotenv()
 
@@ -22,6 +24,68 @@ app.add_middleware(
 # Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Load ONNX Model
+MODEL_PATH = os.path.join(os.path.dirname(__file__), "models", "model.onnx")
+onnx_session = None
+
+try:
+    if os.path.exists(MODEL_PATH):
+        onnx_session = ort.InferenceSession(MODEL_PATH)
+        logger.info(f"ONNX model loaded successfully from {MODEL_PATH}")
+        
+        # Log model input/output info
+        input_name = onnx_session.get_inputs()[0].name
+        input_shape = onnx_session.get_inputs()[0].shape
+        logger.info(f"Model input: {input_name}, shape: {input_shape}")
+    else:
+        logger.warning(f"ONNX model not found at {MODEL_PATH}")
+except Exception as e:
+    logger.error(f"Error loading ONNX model: {str(e)}")
+
+def preprocess_image(image: Image.Image, target_size=(224, 224)):
+    """
+    Preprocess image for model inference
+    """
+    try:
+        # Convert to RGB if needed
+        if image.mode != 'RGB':
+            image = image.convert('RGB')
+        
+        # Resize image
+        image = image.resize(target_size)
+        
+        # Convert to numpy array and normalize
+        img_array = np.array(image).astype(np.float32)
+        
+        # Normalize to [0, 1]
+        img_array = img_array / 255.0
+        
+        # Transpose to CHW format (channels, height, width)
+        img_array = np.transpose(img_array, (2, 0, 1))
+        
+        # Add batch dimension
+        img_array = np.expand_dims(img_array, axis=0)
+        
+        return img_array
+    except Exception as e:
+        logger.error(f"Error preprocessing image: {str(e)}")
+        raise
+
+def run_inference(image_array):
+    """
+    Run inference on preprocessed image
+    """
+    if onnx_session is None:
+        raise HTTPException(status_code=500, detail="ML model not loaded")
+    
+    try:
+        input_name = onnx_session.get_inputs()[0].name
+        outputs = onnx_session.run(None, {input_name: image_array})
+        return outputs[0]
+    except Exception as e:
+        logger.error(f"Error during inference: {str(e)}")
+        raise
 
 @app.get("/")
 async def root():
