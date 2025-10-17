@@ -324,25 +324,59 @@ app.post('/api/reports/analyze', upload.single('file'), async (req, res) => {
     }
 
     const { user_id } = req.body;
+    let mlAnalysis = null;
+    
+    // Try to use ML service for image analysis
+    if (req.file.mimetype.startsWith('image/')) {
+      try {
+        const FormData = require('form-data');
+        const formData = new FormData();
+        formData.append('file', fs.createReadStream(req.file.path));
+        
+        const mlResponse = await axios.post(
+          `${process.env.ML_SERVICE_URL}/api/ml/analyze-image`,
+          formData,
+          {
+            headers: formData.getHeaders(),
+            timeout: 30000
+          }
+        );
+        
+        mlAnalysis = mlResponse.data;
+        console.log('ML analysis completed successfully');
+      } catch (mlError) {
+        console.error('ML service error:', mlError.message);
+        // Continue with Gemini analysis if ML fails
+      }
+    }
 
-    // For now, use Gemini for basic analysis
-    // You can integrate your ML model here
-    const geminiPrompt = `Analyze this medical document/image.\nProvide:\n1. Type of document/scan\n2. Key findings visible\n3. Areas of concern (if any)\n4. Recommendations\n\nNote: This is AI-assisted analysis, not a medical diagnosis. Always consult healthcare professionals.`;
+    // Use Gemini for additional analysis and summary
+    let geminiPrompt = `Analyze this medical document/image.\nProvide:\n1. Type of document/scan\n2. Key findings visible\n3. Areas of concern (if any)\n4. Recommendations\n\nNote: This is AI-assisted analysis, not a medical diagnosis. Always consult healthcare professionals.`;
+    
+    if (mlAnalysis) {
+      geminiPrompt = `A medical image was analyzed by ML model with these findings:\n${JSON.stringify(mlAnalysis.findings)}\n\nProvide a patient-friendly summary and recommendations based on these ML findings. Keep it concise and emphasize the need for professional medical consultation.`;
+    }
 
-    const analysis = await getGeminiAdvice(geminiPrompt);
+    const geminiSummary = await getGeminiAdvice(geminiPrompt);
+    
+    // Combine ML and Gemini analysis
+    const finalAnalysis = mlAnalysis ? 
+      `ML Analysis: ${JSON.stringify(mlAnalysis.findings)}\n\nSummary: ${geminiSummary}` :
+      geminiSummary;
 
     const reportRecord = new Report({
       user_id,
       file_name: req.file.originalname,
       file_type: req.file.mimetype,
       file_path: req.file.path,
-      analysis,
-      gemini_summary: analysis
+      analysis: finalAnalysis,
+      gemini_summary: geminiSummary
     });
     await reportRecord.save();
 
     res.json({
-      analysis,
+      analysis: finalAnalysis,
+      ml_analysis: mlAnalysis,
       record_id: reportRecord.id
     });
   } catch (error) {
