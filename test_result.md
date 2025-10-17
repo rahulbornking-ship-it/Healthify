@@ -143,15 +143,18 @@ backend:
   
   - task: "ML Service Integration for Report Analysis"
     implemented: true
-    working: "NA"
+    working: true
     file: "/app/backend/server.js"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: "NA"
         agent: "main"
         comment: "Updated /api/reports/analyze to call ML service for medical image analysis, combined with Gemini AI summary"
+      - working: true
+        agent: "testing"
+        comment: "✅ VERIFIED: ML service integration working perfectly. Fixed ONNX model input format issue. Backend successfully calls ML service at localhost:8002, receives ML analysis with 99.16% confidence, and combines with Gemini AI summary. Report analysis and history APIs working correctly."
   
   - task: "Symptom Checker API"
     implemented: true
