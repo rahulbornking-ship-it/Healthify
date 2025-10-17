@@ -432,70 +432,53 @@ app.get('/api/dashboard/:user_id', async (req, res) => {
 
 // ============ INITIALIZATION ============
 
+async function loadDoctorsFromJSON() {
+  try {
+    const doctorsJSONPath = path.join(__dirname, '../frontend/public/data/doctors.json');
+    
+    if (fs.existsSync(doctorsJSONPath)) {
+      const doctorsData = JSON.parse(fs.readFileSync(doctorsJSONPath, 'utf8'));
+      console.log(`Found ${doctorsData.length} doctors in JSON file`);
+      
+      // Transform Practo data to our schema
+      const transformedDoctors = doctorsData.slice(0, 500).map(doc => ({
+        id: uuidv4(),
+        name: doc.doctorName || 'Unknown',
+        specialization: doc.specialization || 'General',
+        location: doc.practice?.address ? 
+          `${doc.practice.address.locality}, ${doc.practice.address.city}` : 
+          'Not specified',
+        experience: doc.experience ? `${doc.experience} years` : 'N/A',
+        contact: doc.practice?.name || 'N/A',
+        email: `${doc.doctorName?.toLowerCase().replace(/\s+/g, '.')}@practo.com`,
+        photo: `https://i.pravatar.cc/150?img=${Math.floor(Math.random() * 70)}`,
+        rating: Math.random() * (5 - 4) + 4  // Random rating between 4-5
+      }));
+      
+      return transformedDoctors;
+    }
+    return [];
+  } catch (error) {
+    console.error('Error loading doctors from JSON:', error);
+    return [];
+  }
+}
+
 async function initializeDatabase() {
   try {
     const doctorCount = await Doctor.countDocuments();
     if (doctorCount === 0) {
-      const sampleDoctors = [
-        {
-          id: uuidv4(),
-          name: 'Dr. Sarah Johnson',
-          specialization: 'Cardiology',
-          location: 'New York, NY',
-          experience: '15 years',
-          contact: '+1-555-0101',
-          email: 'sarah.johnson@healthnest.com',
-          photo: 'https://i.pravatar.cc/150?img=1',
-          rating: 4.8
-        },
-        {
-          id: uuidv4(),
-          name: 'Dr. Michael Chen',
-          specialization: 'Neurology',
-          location: 'Los Angeles, CA',
-          experience: '12 years',
-          contact: '+1-555-0102',
-          email: 'michael.chen@healthnest.com',
-          photo: 'https://i.pravatar.cc/150?img=2',
-          rating: 4.9
-        },
-        {
-          id: uuidv4(),
-          name: 'Dr. Emily Rodriguez',
-          specialization: 'Pediatrics',
-          location: 'Chicago, IL',
-          experience: '10 years',
-          contact: '+1-555-0103',
-          email: 'emily.rodriguez@healthnest.com',
-          photo: 'https://i.pravatar.cc/150?img=3',
-          rating: 4.7
-        },
-        {
-          id: uuidv4(),
-          name: 'Dr. James Wilson',
-          specialization: 'Orthopedics',
-          location: 'Houston, TX',
-          experience: '18 years',
-          contact: '+1-555-0104',
-          email: 'james.wilson@healthnest.com',
-          photo: 'https://i.pravatar.cc/150?img=4',
-          rating: 4.6
-        },
-        {
-          id: uuidv4(),
-          name: 'Dr. Lisa Anderson',
-          specialization: 'Dermatology',
-          location: 'Miami, FL',
-          experience: '14 years',
-          contact: '+1-555-0105',
-          email: 'lisa.anderson@healthnest.com',
-          photo: 'https://i.pravatar.cc/150?img=5',
-          rating: 4.9
-        }
-      ];
-
-      await Doctor.insertMany(sampleDoctors);
-      console.log('Sample doctors added to database');
+      console.log('Loading doctors from JSON file...');
+      const doctorsFromJSON = await loadDoctorsFromJSON();
+      
+      if (doctorsFromJSON.length > 0) {
+        await Doctor.insertMany(doctorsFromJSON);
+        console.log(`${doctorsFromJSON.length} doctors added to database from JSON`);
+      } else {
+        console.log('No doctors JSON found, skipping initialization');
+      }
+    } else {
+      console.log(`Database already has ${doctorCount} doctors`);
     }
   } catch (error) {
     console.error('Database initialization error:', error);
